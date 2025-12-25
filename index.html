@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bingo familiar navideño</title>
+
+<style>
+:root{ --azul:#3b78b5; }
+
+*{box-sizing:border-box}
+
+body{
+  margin:0;
+  font-family:system-ui;
+  background:url('img/fondo.png') no-repeat center top;
+  background-size:cover;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+}
+
+.bingo{ width:100%; max-width:420px; }
+
+/* HEADER */
+.topbar{
+  background:var(--azul);
+  color:#fff;
+  padding:14px 16px;
+  width:100vw;
+  margin-left:calc(-50vw + 50%);
+  font-weight:800;
+}
+
+/* LOGIN */
+.login{
+  background:rgba(255,255,255,.95);
+  border-radius:16px;
+  padding:24px 16px;
+  text-align:center;
+  margin-top:80px;
+}
+
+.login input{
+  width:100%;
+  padding:10px;
+  border-radius:10px;
+  border:1px solid #ccc;
+  margin:12px 0;
+  font-size:16px;
+}
+
+.login button{
+  background:var(--azul);
+  color:#fff;
+  border:none;
+  border-radius:10px;
+  padding:10px;
+  font-size:16px;
+  cursor:pointer;
+}
+
+.error{
+  color:#c00;
+  font-weight:700;
+  margin-top:10px;
+}
+
+/* PLAYER */
+.player-center{
+  text-align:center;
+  font-weight:700;
+  color:#fff;
+  margin:12px 0;
+}
+
+/* GRID */
+.grid{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:10px;
+  padding:0 12px;
+}
+
+.cell{
+  background:#fff;
+  border-radius:12px;
+  padding:6px;
+  text-align:center;
+  cursor:pointer;
+}
+
+.cell img{
+  width:100%;
+  border-radius:8px;
+}
+
+.cell .title{ font-size:10px; font-weight:700; }
+.cell .artist{ font-size:9px; opacity:.75; }
+
+.cell.active{
+  background:var(--azul);
+  color:#fff;
+}
+</style>
+</head>
+
+<body>
+<main class="bingo">
+
+<!-- LOGIN -->
+<div id="login" class="login">
+  <h2>Bingo familiar</h2>
+  <input id="loginName" placeholder="Ingresá tu nombre">
+  <button onclick="enterGame()">Entrar</button>
+  <div id="error" class="error"></div>
+</div>
+
+<!-- GAME -->
+<div id="game" style="display:none">
+  <header class="topbar">Bingo familiar navideño</header>
+  <div class="player-center" id="playerName"></div>
+  <section class="grid" id="grid"></section>
+</div>
+
+</main>
+
+<!-- FIREBASE -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+/* 🔥 CONFIGURACIÓN FIREBASE (REEMPLAZAR) */
+const firebaseConfig = {
+  apiKey: "AIzaSyANxhp6ByjgmdFkMoJeRzPuZ183DoAdUZc",
+  authDomain: "bingo-navideno.firebaseapp.com",
+  databaseURL: "https://bingo-navideno-default-rtdb.firebaseio.com",
+  projectId: "bingo-navideno",
+  storageBucket: "bingo-navideno.appspot.com",
+  messagingSenderId: "651946675842",
+  appId: "1:651946675842:web:416a854a08de1e8f6bee9b"
+};
+
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* CONFIG */
+const MAX_PLAYERS = 9;
+
+/* CARTONES */
+const baseBoard = [
+ {img:"ligera", title:"De música ligera", artist:"Soda Stereo"},
+ {img:"matador", title:"Matador", artist:"Los Fabulosos Cadillacs"},
+ {img:"lomejordelamor", title:"Lo mejor del amor", artist:"Rodrigo"},
+ {img:"n5", title:"N5", artist:"Lali"},
+ {img:"demoliendo", title:"Demoliendo hoteles", artist:"Charly García"},
+ {img:"tuformadeser", title:"Loco (Tu forma de ser)", artist:"Auténticos Decadentes"},
+ {img:"flaca", title:"Flaca", artist:"Andrés Calamaro"},
+ {img:"ochocuarenta", title:"Ocho cuarenta", artist:"Rodrigo"},
+ {img:"murguero", title:"El murguero", artist:"Auténticos Decadentes"},
+ {img:"milhoras", title:"Mil horas", artist:"Los Abuelos"},
+ {img:"n5", title:"Disciplina", artist:"Lali"},
+ {img:"fito", title:"A rodar mi vida", artist:"Fito Páez"},
+ {img:"crimen", title:"Crimen", artist:"Gustavo Cerati"},
+ {img:"fito", title:"El amor después del amor", artist:"Fito Páez"},
+ {img:"muchachos", title:"Muchachos", artist:"La Mosca"},
+ {img:"mienfermedad", title:"Mi enfermedad", artist:"Fabiana Cantilo"}
+];
+
+/* PREGENERAR TABLEROS */
+const boards = Array.from({length:MAX_PLAYERS},
+  ()=>[...baseBoard].sort(()=>Math.random()-0.5)
+);
+
+/* LOGIN ONLINE */
+function enterGame(){
+  const name = loginName.value.trim();
+  if(!name) return;
+
+  const playersRef = db.ref("bingoRoom/players");
+
+  playersRef.once("value", snap=>{
+    const players = snap.val() || {};
+    const count = Object.keys(players).length;
+
+    if(count >= MAX_PLAYERS){
+      error.textContent = "❌ El bingo ya está completo";
+      return;
+    }
+
+    const playerData = {
+      name,
+      boardIndex: count
+    };
+
+    playersRef.child("player_" + count).set(playerData);
+    startGame(name, count);
+  });
+}
+
+/* INICIAR JUEGO */
+function startGame(name, index){
+  login.style.display="none";
+  game.style.display="block";
+  playerName.textContent=name;
+  grid.innerHTML="";
+
+  boards[index].forEach(song=>{
+    const cell=document.createElement("div");
+    cell.className="cell";
+    cell.innerHTML=`
+      <img src="img/${song.img}.jpeg">
+      <div class="title">${song.title}</div>
+      <div class="artist">${song.artist}</div>
+    `;
+    cell.onclick=()=>cell.classList.toggle("active");
+    grid.appendChild(cell);
+  });
+}
+
+/* RECONEXIÓN AUTOMÁTICA */
+db.ref("bingoRoom/players").on("value", snap=>{
+  const players = snap.val();
+  if(!players) return;
+
+  Object.values(players).forEach(p=>{
+    if(p.name === loginName.value){
+      startGame(p.name, p.boardIndex);
+    }
+  });
+});
+</script>
+
+</body>
+</html>
